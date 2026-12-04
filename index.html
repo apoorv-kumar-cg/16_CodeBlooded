@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SurgiFlow — Smart Operating Theatre Triage &amp; Live Patient Flow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Pacifico&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ==========================================
+       VIEW 0: ROLE-BASED LOGIN PAGE
+       ========================================== -->
+  <section id="viewLogin" class="login-screen" aria-label="SurgiFlow Login">
+    <div class="login-glass-card">
+      <div class="login-brand">
+        <div class="brand-logo brand-logo--lg">
+          <span class="brand-surgi">Surgi</span><span class="brand-flow">flow</span>
+        </div>
+        <p class="login-tagline">Smart Operating Theatre Triage &amp; Live Patient Flow.</p>
+      </div>
+
+      <div class="login-role-grid">
+        <!-- 1-Click Coordinator / Doctor Card -->
+        <div class="role-card role-card--doctor">
+          <div class="role-card-badge">Command Center</div>
+          <h2 class="role-card-title">Hospital Coordinator / Doctor</h2>
+          <p class="role-card-desc">
+            Manage all 3 OTs, run emergency &amp; delay simulations, inspect the Gantt timeline, and oversee live triage scores.
+          </p>
+          <div class="role-optional-inputs">
+            <input id="loginDoctorId" type="text" placeholder="Staff ID (optional, e.g. DR-MEHTA)" aria-label="Doctor Staff ID" />
+            <input id="loginDoctorPin" type="password" placeholder="PIN (optional)" aria-label="Doctor PIN" />
+          </div>
+          <button type="button" class="btn-pill btn-pill--royal btn-pill--full" onclick="loginAs('doctor')">
+            Enter Doctor Command Center →
+          </button>
+        </div>
+
+        <!-- 1-Click Patient & Family Card -->
+        <div class="role-card role-card--patient">
+          <div class="role-card-badge role-card-badge--teal">Family Portal</div>
+          <h2 class="role-card-title">Patient &amp; Family Portal</h2>
+          <p class="role-card-desc">
+            Check live queue position, rolling 30-min start window, and caring fasting/prep guidance using your Token ID.
+          </p>
+          <div class="role-optional-inputs">
+            <input id="loginPatientToken" type="text" placeholder="Token ID (optional, e.g. P-101)" aria-label="Patient Token ID" />
+          </div>
+          <button type="button" class="btn-pill btn-pill--teal btn-pill--full" onclick="loginAs('patient')">
+            Open Patient Tracker →
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==========================================
+       AUTHENTICATED SPA SHELL (VIEWS 1–4)
+       ========================================== -->
+  <div id="appShell" class="app-shell" hidden>
+    <!-- Floating Bright White Top Navbar -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#" class="brand-logo" onclick="navigateTo(currentRole === 'patient' ? 'tracking' : 'dashboard'); return false;" aria-label="SurgiFlow">
+          <span class="brand-surgi">Surgi</span><span class="brand-flow">flow</span>
+        </a>
+
+        <!-- Desktop Navigation Pills -->
+        <nav id="desktopNav" class="nav-pills" aria-label="Primary Navigation">
+          <button type="button" class="nav-pill is-active" data-view="dashboard" onclick="navigateTo('dashboard')">
+            Dashboard
+          </button>
+          <button type="button" class="nav-pill" data-view="management" onclick="navigateTo('management')">
+            Surgery Management
+          </button>
+          <button type="button" class="nav-pill" data-view="schedule" onclick="navigateTo('schedule')">
+            OT Schedule
+          </button>
+          <button type="button" class="nav-pill" data-view="tracking" onclick="navigateTo('tracking')">
+            Patient Tracking
+          </button>
+        </nav>
+
+        <div class="topbar-controls">
+          <div class="clock-chip" title="Simulated Hospital Time">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <strong id="hospitalClock">9:00 AM</strong>
+            <span class="clock-cutoff">· Cutoff 6:00 PM</span>
+          </div>
+
+          <span id="roleBadge" class="role-pill">Doctor Mode</span>
+
+          <button type="button" class="btn-outline-pill" onclick="logoutToLogin()">
+            Switch Role / Logout
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main View Container -->
+    <main class="main-container">
+      <!-- ======================================
+           VIEW 1: DASHBOARD (LIVE OVERVIEW)
+           ====================================== -->
+      <section id="viewDashboard" class="spa-view" aria-label="SurgiFlow Dashboard">
+        <!-- Chaos Simulator & Quick Action Bar -->
+        <div class="action-bar-card">
+          <div class="action-bar-left">
+            <button type="button" class="btn-pill btn-pill--coral" onclick="triggerEmergency()">
+              ⚡ Trigger Level-1 Emergency
+            </button>
+            <button type="button" class="btn-pill btn-pill--amber" onclick="simulateOverrun('OT-1', 45)">
+              ⏱ +45m Delay in OT-1
+            </button>
+            <button type="button" class="btn-pill btn-pill--royal" onclick="openQuickAddModal()">
+              + Add Surgery
+            </button>
+          </div>
+          <button type="button" class="btn-outline-pill" onclick="resetDemo()">
+            ↺ Reset Demo
+          </button>
+        </div>
+
+        <!-- Live AI Decision Banner -->
+        <div id="decisionBanner" class="ai-banner ai-banner--info" role="status" aria-live="polite">
+          <span class="ai-banner-pill">SurgiFlow AI</span>
+          <p id="decisionText" class="ai-banner-text"></p>
+        </div>
+
+        <!-- 4 Bright KPI Summary Pills -->
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-card--blue">
+            <span class="kpi-title">Total Surgeries</span>
+            <strong id="kpiTotal" class="kpi-num">9</strong>
+          </div>
+          <div class="kpi-card kpi-card--violet">
+            <span class="kpi-title">Active OTs</span>
+            <strong id="kpiActiveOTs" class="kpi-num">3/3</strong>
+          </div>
+          <div class="kpi-card kpi-card--amber">
+            <span class="kpi-title">At Risk / Delayed</span>
+            <strong id="kpiAtRisk" class="kpi-num">0</strong>
+          </div>
+          <div class="kpi-card kpi-card--coral">
+            <span class="kpi-title">Postponed to Tomorrow</span>
+            <strong id="kpiPostponed" class="kpi-num">0</strong>
+          </div>
+        </div>
+
+        <!-- 3 Live OT Cards -->
+        <div id="dashboardOtGrid" class="ot-grid"></div>
+
+        <!-- Patients Affected / At-Risk Table -->
+        <section class="card-surface">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">Patients Affected &amp; Priority Watchlist</h2>
+              <p class="section-sub">
+                Tracks patients whose rolling windows shifted, who are near the 6:00 PM cutoff, or who were spared fasting and moved to Tomorrow 9:00 AM.
+              </p>
+            </div>
+            <span id="affectedCountPill" class="count-badge">0 Affected</span>
+          </div>
+          <div class="table-wrap">
+            <table class="clean-table">
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Surgery</th>
+                  <th>Assigned OT</th>
+                  <th>Rolling Window</th>
+                  <th>Impact / Status</th>
+                  <th>Pre-Op Guidance</th>
+                </tr>
+              </thead>
+              <tbody id="affectedTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- ======================================
+           VIEW 2: SURGERY MANAGEMENT
+           ====================================== -->
+      <section id="viewManagement" class="spa-view" hidden aria-label="Surgery Management">
+        <div class="management-grid">
+          <!-- Interactive Schedule New Surgery Form -->
+          <div class="card-surface">
+            <div class="section-head">
+              <div>
+                <h2 class="section-title">Schedule New Surgery</h2>
+                <p class="section-sub">Instant priority scoring &amp; 6:00 PM capacity check across all 3 OTs.</p>
+              </div>
+              <span class="score-preview-pill">Score: <strong id="mgmtScorePreview">46.5</strong></span>
+            </div>
+
+            <form id="mgmtSurgeryForm" class="mgmt-form" onsubmit="handleMgmtFormSubmit(event)">
+              <div class="form-row-2">
+                <div class="input-group">
+                  <label for="mgmtName">Patient Name</label>
+                  <input id="mgmtName" type="text" required placeholder="e.g., Meera Joshi" maxlength="48" />
+                </div>
+                <div class="input-group">
+                  <label for="mgmtProcedure">Surgery Type</label>
+                  <input id="mgmtProcedure" type="text" required placeholder="e.g., Appendectomy" maxlength="60" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="input-group">
+                  <label for="mgmtSurgeon">Surgeon</label>
+                  <select id="mgmtSurgeon">
+                    <option value="Dr. A. Mehta">Dr. A. Mehta (General)</option>
+                    <option value="Dr. R. Nair">Dr. R. Nair (Cardiac/Ortho)</option>
+                    <option value="Dr. S. Kulkarni">Dr. S. Kulkarni (Trauma/Emergency)</option>
+                  </select>
+                </div>
+                <div class="input-group">
+                  <label for="mgmtDuration">Duration (mins)</label>
+                  <input id="mgmtDuration" type="number" min="20" max="300" step="5" value="75" required oninput="updateMgmtScorePreview()" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="input-group">
+                  <label for="mgmtUrgency">Clinical Urgency</label>
+                  <select id="mgmtUrgency" onchange="updateMgmtScorePreview()">
+                    <option value="10">Level 1: Emergency (10)</option>
+                    <option value="7" selected>Level 2: Urgent Cancer/Cardiac (7)</option>
+                    <option value="3">Level 3: Routine/Elective (3)</option>
+                  </select>
+                </div>
+                <div class="input-group">
+                  <label for="mgmtFasting">Prep Status</label>
+                  <select id="mgmtFasting" onchange="updateMgmtScorePreview()">
+                    <option value="10">Prepped / Sedated (10)</option>
+                    <option value="7" selected>Fasting &gt;10 hrs (7)</option>
+                    <option value="2">Not Fasting (2)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-actions-row">
+                <button type="submit" class="btn-pill btn-pill--royal">
+                  Check Capacity &amp; Schedule
+                </button>
+              </div>
+            </form>
+
+            <!-- Instant Capacity & Priority Verdict Banner -->
+            <div id="mgmtVerdictBanner" class="verdict-banner" hidden role="status" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <!-- Master Surgery List -->
+        <section class="card-surface">
+          <div class="section-head section-head--wrap">
+            <div>
+              <h2 class="section-title">Master Surgery List</h2>
+              <p class="section-sub">All active, queued, completed, and postponed cases with live priority breakdowns.</p>
+            </div>
+            <div class="master-filters">
+              <input
+                id="masterSearchInput"
+                type="search"
+                class="search-input"
+                placeholder="Search patient, ID, surgery..."
+                oninput="renderManagementView()"
+              />
+              <div class="filter-pills" role="group" aria-label="Status Filter">
+                <button type="button" class="filter-pill is-active" data-filter="ALL" onclick="setMasterFilter('ALL')">All</button>
+                <button type="button" class="filter-pill" data-filter="ACTIVE" onclick="setMasterFilter('ACTIVE')">Active</button>
+                <button type="button" class="filter-pill" data-filter="QUEUED" onclick="setMasterFilter('QUEUED')">Queued</button>
+                <button type="button" class="filter-pill" data-filter="COMPLETED" onclick="setMasterFilter('COMPLETED')">Completed</button>
+                <button type="button" class="filter-pill" data-filter="POSTPONED" onclick="setMasterFilter('POSTPONED')">Postponed</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="clean-table">
+              <thead>
+                <tr>
+                  <th>Patient &amp; ID</th>
+                  <th>Surgery &amp; Surgeon</th>
+                  <th>Priority Score</th>
+                  <th>OT &amp; Status</th>
+                  <th>Rolling Window</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="masterTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- ======================================
+           VIEW 3: OT SCHEDULE (GANTT TIMELINE)
+           ====================================== -->
+      <section id="viewSchedule" class="spa-view" hidden aria-label="OT Schedule Timeline">
+        <div class="card-surface">
+          <div class="section-head section-head--wrap">
+            <div>
+              <h2 class="section-title">Visual Daily Gantt Timeline (09:00 AM – 06:00 PM)</h2>
+              <p class="section-sub">Live horizontal schedule across OT-1, OT-2, and OT-3 with 25-minute sterilization buffers.</p>
+            </div>
+            <div class="gantt-legend">
+              <span class="legend-item"><i class="dot dot--completed"></i>Completed</span>
+              <span class="legend-item"><i class="dot dot--running"></i>Running / Scheduled</span>
+              <span class="legend-item"><i class="dot dot--amber"></i>Delayed / At Risk</span>
+              <span class="legend-item"><i class="dot dot--coral"></i>Emergency</span>
+              <span class="legend-item"><i class="dot dot--buffer"></i>25m Sterilization</span>
+            </div>
+          </div>
+
+          <div id="ganttChart" class="gantt-wrapper"></div>
+        </div>
+
+        <!-- Room-by-Room Detailed Breakdown -->
+        <div id="roomBreakdownGrid" class="room-breakdown-grid"></div>
+      </section>
+
+      <!-- ======================================
+           VIEW 4: PATIENT TRACKING (MOBILE VIEW)
+           ====================================== -->
+      <section id="viewTracking" class="spa-view" hidden aria-label="Patient and Family Tracking">
+        <div class="tracking-layout">
+          <div class="tracking-lookup-card card-surface">
+            <h2 class="section-title">Patient &amp; Family Live Tracker</h2>
+            <p class="section-sub">Enter your Token ID or tap a quick demo badge below to check real-time surgical flow.</p>
+
+            <form class="lookup-form" onsubmit="handleTokenLookup(event)">
+              <input
+                id="trackingIdInput"
+                type="text"
+                class="lookup-input"
+                placeholder="Enter Token ID (e.g., P-101)"
+                aria-label="Patient Token ID"
+              />
+              <button type="submit" class="btn-pill btn-pill--royal">Track Status</button>
+            </form>
+
+            <div class="quick-token-section">
+              <span class="quick-token-label">Quick Demo Tokens:</span>
+              <div id="quickTokenPills" class="quick-token-pills"></div>
+            </div>
+          </div>
+
+          <!-- Mobile-Style Reassuring Tracker Card -->
+          <div class="mobile-tracker-frame">
+            <div class="mobile-frame-bar">
+              <span id="mobileFrameClock">9:00 AM</span>
+              <span class="mobile-frame-brand">SurgiFlow Family</span>
+            </div>
+            <div id="trackingPhoneCard" class="mobile-frame-body"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation Bar (< 900px) -->
+    <nav id="mobileBottomNav" class="bottom-nav" aria-label="Mobile Navigation">
+      <button type="button" class="bottom-nav-btn is-active" data-view="dashboard" onclick="navigateTo('dashboard')">
+        <span>Dashboard</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-view="management" onclick="navigateTo('management')">
+        <span>Surgeries</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-view="schedule" onclick="navigateTo('schedule')">
+        <span>OT Timeline</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-view="tracking" onclick="navigateTo('tracking')">
+        <span>Tracker</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Quick-Add Surgery Modal (from View 1 Dashboard "+ Add Surgery") -->
+  <div id="quickAddModal" class="modal-backdrop" hidden aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="quickModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="modal-eyebrow">Quick Triage Intake</span>
+          <h2 id="quickModalTitle" class="modal-title">Add Surgery / Emergency</h2>
+        </div>
+        <button type="button" class="modal-close-btn" aria-label="Close modal" onclick="closeQuickAddModal()">✕</button>
+      </div>
+
+      <form id="quickAddForm" class="mgmt-form" onsubmit="handleQuickAddSubmit(event)">
+        <div class="form-row-2">
+          <div class="input-group">
+            <label for="quickName">Patient Name</label>
+            <input id="quickName" type="text" required placeholder="e.g., Meera Joshi" maxlength="48" />
+          </div>
+          <div class="input-group">
+            <label for="quickProcedure">Surgery Type</label>
+            <input id="quickProcedure" type="text" required placeholder="e.g., Cholecystectomy" maxlength="60" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="input-group">
+            <label for="quickSurgeon">Surgeon</label>
+            <select id="quickSurgeon">
+              <option value="Dr. A. Mehta">Dr. A. Mehta</option>
+              <option value="Dr. R. Nair">Dr. R. Nair</option>
+              <option value="Dr. S. Kulkarni">Dr. S. Kulkarni</option>
+            </select>
+          </div>
+          <div class="input-group">
+            <label for="quickDuration">Duration (mins)</label>
+            <input id="quickDuration" type="number" min="20" max="300" step="5" value="75" required oninput="updateQuickScorePreview()" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="input-group">
+            <label for="quickUrgency">Clinical Urgency</label>
+            <select id="quickUrgency" onchange="updateQuickScorePreview()">
+              <option value="10">Level 1: Emergency (10)</option>
+              <option value="7" selected>Level 2: Urgent (7)</option>
+              <option value="3">Level 3: Routine (3)</option>
+            </select>
+          </div>
+          <div class="input-group">
+            <label for="quickFasting">Prep Status</label>
+            <select id="quickFasting" onchange="updateQuickScorePreview()">
+              <option value="10">Prepped / Sedated (10)</option>
+              <option value="7" selected>Fasting &gt;10 hrs (7)</option>
+              <option value="2">Not Fasting (2)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="quick-score-box">
+          <span>Calculated Priority Score</span>
+          <strong id="quickScorePreview">46.5</strong>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-outline-pill" onclick="closeQuickAddModal()">Cancel</button>
+          <button type="submit" class="btn-pill btn-pill--royal">Schedule Surgery</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="brain.js"></script>
+</body>
+</html>
